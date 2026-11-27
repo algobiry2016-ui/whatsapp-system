@@ -587,7 +587,7 @@ details.rep[open] summary{margin-bottom:12px}
       <div class="field"><label for="cType">نوع الشكوى</label><select id="cType"><option>تأخير</option><option>جودة الورد</option><option>اختلاف عن الصورة</option><option>تلف أثناء التوصيل</option><option>خطأ في العنوان</option><option>تعامل المندوب</option><option>أخرى</option></select></div>
       <div class="field wide"><label for="cDetails">تفاصيل الشكوى</label><textarea id="cDetails"></textarea></div>
       <div class="field wide"><label for="cAction">الإجراء المتخذ</label><input id="cAction" placeholder="مثال: استبدال الباقة / تعويض / اعتذار"></div>
-      <div class="field"><label for="cResp">المتسبب</label><input id="cResp" list="respList" placeholder="مثال: المندوب، المنسق، المورد"><datalist id="respList"></datalist></div>
+      <div class="field"><label for="cResp">المتسبب</label><select id="cResp"></select></div>
       <div class="field"><label for="cStatus">حالة الشكوى</label><select id="cStatus"><option>قيد المتابعة</option><option>تم الحل</option></select></div>
       <div class="field wide"><label>صور <span class="opt">(اختياري، لين 6 صور)</span></label>
         <div class="thumbs" id="cThumbs"></div>
@@ -1714,7 +1714,7 @@ $('cSave').onclick = async () => {
       action:$('cAction').value.trim()||null, responsible:$('cResp').value.trim(), status, notes:$('cNotes').value.trim()||null,
       image_path, closed_at: status==='تم الحل' ? new Date().toISOString() : null };
     const { error } = await sb.from('wa_complaints').insert(row);
-    if (error) throw error;
+    if (error) throw new Error(dbErr(error));
     toast('تم حفظ الشكوى'); msg('cMsg','تم حفظ الشكوى', true);
     ['cOrder','cPhone','cDetails','cAction','cNotes','cImage'].forEach(id => $(id).value=''); cImgsClear();
     $('cStatus').value='قيد المتابعة'; $('cResp').value=''; cRecvNow();
@@ -1722,6 +1722,28 @@ $('cSave').onclick = async () => {
   }catch(e){ msg('cMsg','ما انحفظت: '+(e.message||e)); }
   $('cSave').disabled = false;
 };
+// المتسبب: قائمة ثابتة تطابق قيد القاعدة wa_complaints_responsible_check (supabase/complaint-responsible.sql).
+// كانت خانة نص حر مع اقتراحات، فأي كلمة برا القيد ترفضها القاعدة. أي إضافة هنا لازم تنضاف للقيد بعد.
+const RESP = ['المندوب','المنسق','التجهيز','خدمة العملاء','المورد','العميل','غير محدد'];
+function respOpts(cur){
+  const v = (cur||'').trim();
+  return (v ? '' : '<option value="">— اختاري المتسبب —</option>')
+    + (v && !RESP.includes(v) ? `<option selected>${esc(v)}</option>` : '')
+    + RESP.map(r => `<option ${r===v?'selected':''}>${esc(r)}</option>`).join('');
+}
+$('cResp').innerHTML = respOpts('');
+// رسائل القاعدة تجي إنجليزي (مثل violates check constraint)، فنحوّلها لعربي واضح
+const DB_FIELD = { wa_complaints_responsible_check:'المتسبب', wa_complaints_ctype_check:'نوع الشكوى', wa_complaints_status_check:'حالة الشكوى' };
+function dbErr(e){
+  const m = (e && (e.message||e)) + '', code = e && e.code;
+  if (code==='23514' || /check constraint/i.test(m)){
+    const k = (m.match(/constraint "([^"]+)"/)||[])[1];
+    return DB_FIELD[k] ? `قيمة "${DB_FIELD[k]}" غير مقبولة، اختاري من القائمة` : 'فيه قيمة غير مقبولة، راجعي الخانات';
+  }
+  if (code==='42501' || /row-level security|permission denied/i.test(m)) return 'ما عندك صلاحية لهذي العملية';
+  if (/failed to fetch|network/i.test(m)) return 'تأكدي من الإنترنت وجربي مرة ثانية';
+  return m;
+}
 async function fetchComplaints(from, to){
   const { data } = await sb.from('wa_complaints').select('*').gte('received_at', startISO(from)).lt('received_at', endISO(to)).order('received_at',{ascending:false});
   return data||[];
@@ -1729,15 +1751,12 @@ async function fetchComplaints(from, to){
 async function loadComplaints(){
   const [list, { data:codes }] = await Promise.all([ fetchComplaints($('cFrom').value, $('cTo').value), sb.from('wa_orders').select('code,phone').order('id',{ascending:false}).limit(200) ]);
   $('orderCodes').innerHTML = (codes||[]).map(c => `<option value="${c.code}">${esc(c.phone)}</option>`).join('');
-  // اقتراحات المتسبب: الأساسية + اللي انكتبت قبل، عشان تقرير "حسب المتسبب" ما يتشتت
-  const resp = [...new Set(['المندوب','المنسق','خدمة العملاء','المورد','العميل', ...list.map(c => (c.responsible||'').trim()).filter(Boolean)])];
-  $('respList').innerHTML = resp.map(r => `<option value="${esc(r)}">`).join('');
   const solved = list.filter(c=>c.status==='تم الحل').length;
   stats('cStats', [[list.length,'إجمالي الشكاوى'],[solved,'تم حلها'],[list.length-solved,'قيد المتابعة', list.length-solved>0],[topKey(countBy(list,'ctype')),'الأكثر تكراراً']]);
   $('cRows').innerHTML = list.length ? list.map((c,i) => `<tr>
     <td>${list.length-i}</td><td class="num">${fmtDT(c.received_at)}</td><td><b>${esc(c.order_code)}</b></td><td>${esc(c.ctype)}</td>
     <td class="desc">${esc(c.details)}${c.notes?`<br><small style="color:var(--muted)">${esc(c.notes)}</small>`:''}</td>
-    <td class="desc">${esc(c.action)}</td><td><input class="respin" data-cresp="${c.id}" value="${esc(c.responsible||'')}" placeholder="اكتبي المتسبب…"></td>
+    <td class="desc">${esc(c.action)}</td><td><select class="respin" data-cresp="${c.id}">${respOpts(c.responsible)}</select></td>
     <td><select class="stsel ${c.status==='تم الحل'?'st-done':'st-prep'}" data-cstatus="${c.id}"><option ${c.status==='قيد المتابعة'?'selected':''}>قيد المتابعة</option><option ${c.status==='تم الحل'?'selected':''}>تم الحل</option></select></td>
     <td>${imgPaths(c.image_path).map((p,i,a) => `<a class="link" data-file="${esc(p)}">${a.length>1 ? 'صورة '+(i+1) : 'عرض'}</a>`).join(' ')}</td>
     <td><button class="btn ghost small" data-del-c="${c.id}">حذف</button></td></tr>`).join('')
@@ -1747,11 +1766,11 @@ async function loadComplaints(){
 $('cRows').addEventListener('change', async e => {
   const rid = e.target.dataset.cresp;
   if (rid && !e.target.value.trim()){ toast('المتسبب إجباري'); return loadComplaints(); }
-  if (rid){ const { error } = await sb.from('wa_complaints').update({ responsible:e.target.value.trim() }).eq('id', rid); toast(error?'ما انحفظ':'تم تحديد المتسبب'); return loadComplaints(); }
+  if (rid){ const { error } = await sb.from('wa_complaints').update({ responsible:e.target.value.trim() }).eq('id', rid); toast(error?'ما انحفظ: '+dbErr(error):'تم تحديد المتسبب'); return loadComplaints(); }
   const id = e.target.dataset.cstatus; if (!id) return;
   const st = e.target.value;
   const { error } = await sb.from('wa_complaints').update({ status:st, closed_at: st==='تم الحل'?new Date().toISOString():null }).eq('id', id);
-  toast(error?'ما انحفظت الحالة':'تم تحديث الشكوى'); loadComplaints();
+  toast(error?'ما انحفظت الحالة: '+dbErr(error):'تم تحديث الشكوى'); loadComplaints();
 });
 $('cRows').addEventListener('click', async e => {
   if (e.target.dataset.file) openFile(e.target.dataset.file);
