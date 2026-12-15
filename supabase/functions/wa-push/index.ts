@@ -13,6 +13,8 @@ webpush.setVapidDetails('https://algobiry2016-ui.github.io/whatsapp-system/', De
 
 const RIYADH = 3 * 3600e3;
 const OPEN_ST = ['قيد التجهيز', 'تم التجهيز'];
+// أسماء الموظفين الرجال: تذكيراتهم بالمذكر
+const MALE = ['راشد'];
 
 Deno.serve(async (req) => {
   // المفتاح العام للتطبيق (عام أصلًا، ما يحتاج سر)
@@ -66,6 +68,8 @@ Deno.serve(async (req) => {
 
   for (const p of (staff || []).filter((s) => s.role !== 'admin')) {
     const name = p.name || '';
+    // الصيغة بالمذكر للموظفين الرجال (راشد، طلب رؤوف 2026-12-15)، والباقي بالمؤنث
+    const m = MALE.includes(name.trim().split(/\s+/)[0]);
     let msg: Msg | null = null;
 
     if (job === 'test') msg = { title: 'مبيعات الواتس', body: `${name}، الإشعارات شغالة ✅` };
@@ -79,12 +83,12 @@ Deno.serve(async (req) => {
     if (job === 'orders') {   // العصر: ما سجّلت ولا طلب
       const { count } = await sb.from('wa_orders').select('id', { count: 'exact', head: true })
         .ilike('created_by', p.email).gte('created_at', dayStart);
-      if (!count) msg = { title: 'طلبات الواتس', body: `${name}، لا تنسي تسجلي طلبات الواتس — ما انسجل ولا طلب اليوم`, tab: 'orders' };
+      if (!count) msg = { title: 'طلبات الواتس', body: `${name}، لا ${m ? 'تنسى تسجّل' : 'تنسي تسجلي'} طلبات الواتس — ما انسجل ولا طلب اليوم`, tab: 'orders' };
     }
 
     if (job === 'daily') {   // الليل: نشاط اليوم ما انسجل
       const { data } = await sb.from('wa_daily').select('day').eq('day', today).maybeSingle();
-      if (!data) msg = { title: 'النشاط اليومي', body: `${name}، لا تنسي تسجلي نشاط اليوم (الستوري والمشاهدات والاستفسارات)، وإذا ما فيه نشاط اكتبي السبب`, tab: 'daily' };
+      if (!data) msg = { title: 'النشاط اليومي', body: `${name}، لا ${m ? 'تنسى تسجّل' : 'تنسي تسجلي'} نشاط اليوم (الستوري والمشاهدات والاستفسارات)، وإذا ما فيه نشاط ${m ? 'اكتب' : 'اكتبي'} السبب`, tab: 'daily' };
     }
 
     if (msg) await pushTo(p.email, msg);

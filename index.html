@@ -770,6 +770,8 @@ const isAdmin = () => ME.role === 'admin';
 // المساعد (helper، مثل راشد): "طلبات الواتس" (يضيف طلب ويسنده للمنسق) و"طلبات الموقع" (مساعد خدمة عملاء: اطلاع وملاحظة خدمة العملاء).
 // القاعدة تقفل عليه الباقي (supabase/helper-role.sql)
 const isHelper = () => ME.role === 'helper';
+// أسماء الموظفين الرجال: التذكير بالمذكر (نفس القائمة في supabase/functions/wa-push)
+const MALE = ['راشد'];
 const HELPER_TABS = ['link', 'site'];
 // الجوال يتحول لإيميل الدخول: 05XXXXXXXX ← 9665XXXXXXXX@wa.dmflower1.com، والإيميل يبقى مثل ما هو
 const loginEmail = v => { const t = String(v||'').trim(); if (t.includes('@')) return t; const p = normPhone(t); return /^05\d{8}$/.test(p) ? `966${p.slice(1)}@wa.dmflower1.com` : t; };
@@ -1374,7 +1376,7 @@ async function loadReminder(){
   const { count, error } = await sb.from('wa_orders').select('id', { count:'exact', head:true }).ilike('created_by', ME.email).gte('created_at', startISO(today()));
   const show = !error && !count;
   if (show && $('remind').classList.contains('hidden')) toast(`${ME.name}، لا تنسي تسجلي طلبات الواتس`);
-  $('rmText').textContent = `${ME.name}، لا تنسي تسجلي طلبات الواتس — ما انسجل ولا طلب اليوم`;
+  $('rmText').textContent = `${ME.name}، لا ${MALE.includes(String(ME.name).trim().split(/\s+/)[0]) ? 'تنسى تسجّل' : 'تنسي تسجلي'} طلبات الواتس — ما انسجل ولا طلب اليوم`;
   $('remind').classList.toggle('hidden', !show);
 }
 
