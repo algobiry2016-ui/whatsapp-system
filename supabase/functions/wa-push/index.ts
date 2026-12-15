@@ -66,6 +66,39 @@ Deno.serve(async (req) => {
     return Response.json({ job, sent, removed: gone.length });
   }
 
+  if (job === 'change') {   // موظف عدّل أو حذف طلب أو شكوى: للإدارة (supabase/change-alert.sql)
+    const b = await req.json().catch(() => null);
+    if (!b) return Response.json({ job, sent });
+    const row = b.new || b.old || {}, old = b.old || {};
+    const isOrder = b.tbl === 'wa_orders';
+    const who = String(b.who || 'موظف');
+    const m = MALE.includes(who.trim().split(/\s+/)[0]);
+    const verb = b.op === 'delete' ? (m ? 'حذف' : 'حذفت') : (m ? 'عدّل' : 'عدّلت');
+    const what = isOrder ? `طلب ${row.code || ''}` : `شكوى على طلب ${row.order_code || ''}`;
+    const LBL: Record<string, string> = { amount: 'المبلغ', delivery_fee: 'التوصيل', payment: 'الدفع', paid_date: 'تاريخ التحويل',
+      payment2: 'الدفع الثاني', amount2: 'المبلغ الثاني', phone: 'الجوال', description: 'الوصف', delivery_date: 'تاريخ التسليم',
+      region: 'المنطقة', region_other: 'المنطقة', fulfillment: 'التسليم', receipt_path: 'الإيصال', receipt_path2: 'الإيصال الثاني',
+      txn_ref: 'رقم العملية', notes: 'الملاحظات', order_type: 'النوع', ctype: 'نوع الشكوى', details: 'التفاصيل', action: 'الإجراء',
+      responsible: 'المتسبب', image_path: 'الصور', order_code: 'رقم الطلب', received_at: 'التاريخ' };
+    const SHOW = ['amount', 'delivery_fee', 'payment', 'paid_date', 'amount2', 'payment2', 'phone', 'delivery_date', 'responsible', 'ctype'];
+    const val = (v: unknown) => v === null || v === undefined || v === '' ? '—' : String(v).slice(0, 40);
+    let lines: string[] = [];
+    if (b.op === 'update') lines = (b.changed || []).filter((k: string) => LBL[k]).map((k: string) =>
+      SHOW.includes(k) ? `${LBL[k]}: ${val(old[k])} ← ${val(row[k])}` : `${LBL[k]} تغيّر`);
+    else lines = isOrder ? [`العميل ${val(row.phone)} · ${val(row.amount)} ريال · ${val(row.payment)}`, val(row.description)]
+                         : [`${val(row.ctype)} · المتسبب: ${val(row.responsible)}`, String(row.details || '').slice(0, 120)];
+    const msg: Msg = { title: b.op === 'delete' ? `🗑️ ${who} ${verb} ${what}` : `✏️ ${who} ${verb} ${what}`,
+      tab: isOrder ? 'orders' : 'complaints', body: [...new Set(lines)].join('\n') || 'تعديل' };
+    for (const p of (staff || []).filter((s) => s.role === 'admin')) await pushTo(p.email, msg);
+    const tg = Deno.env.get('TELEGRAM_BOT_TOKEN'), chat = Deno.env.get('TELEGRAM_CHAT_ID');
+    if (tg && chat) {
+      const r = await fetch(`https://api.telegram.org/bot${tg}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chat, text: `${msg.title} — مبيعات الواتس\n${msg.body}` }) });
+      if (r.ok) sent.push('telegram'); else console.error('telegram failed', r.status, await r.text());
+    }
+    return Response.json({ job, sent, removed: gone.length });
+  }
+
   for (const p of (staff || []).filter((s) => s.role !== 'admin')) {
     const name = p.name || '';
     // الصيغة بالمذكر للموظفين الرجال (راشد، طلب رؤوف 2026-12-15)، والباقي بالمؤنث
