@@ -1111,7 +1111,7 @@ async function boot(){
   document.querySelectorAll('.split2').forEach(el => el.classList.toggle('hidden', !HAS_SPLIT)); nSplitSync();
   $('eFeeWrap').classList.toggle('hidden', !HAS_FEE); feeSync();
   document.querySelectorAll('.rtime').forEach(el => el.classList.toggle('hidden', !HAS_RECV));
-  $('whoName').textContent = `${data.name} · ${isAdmin() ? 'أدمن' : isHelper() ? 'مساعد' : 'موظفة'}`;
+  $('whoName').textContent = isAdmin() ? `${data.name} · أدمن` : data.name;   // الموظفين (منال وراشد) بالاسم بس
   document.querySelectorAll('.adm').forEach(el => el.classList.toggle('hidden', !isAdmin()));
   if (isHelper()) document.querySelectorAll('#tabs button[data-tab]').forEach(b => b.classList.toggle('hidden', !HELPER_TABS.includes(b.dataset.tab)));
   $('loginView').classList.add('hidden'); $('appView').classList.remove('hidden');
