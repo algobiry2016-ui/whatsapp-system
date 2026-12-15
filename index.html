@@ -433,7 +433,7 @@ details.rep[open] summary{margin-bottom:12px}
       <div class="field hidden rangeF"><label for="oFrom">سُجّلت من</label><input type="date" id="oFrom"></div>
       <div class="field hidden rangeF"><label for="oTo">إلى</label><input type="date" id="oTo"></div>
       <div class="field"><label for="oSearch">بحث بالجوال أو الرقم</label><input id="oSearch" placeholder="05… أو WA-"></div>
-      <button class="btn ghost" id="oCsv">تنزيل Excel</button>
+      <button class="btn ghost noHelper" id="oCsv">تنزيل Excel</button>
     </div>
     <div class="stats" id="oStats"></div>
     <div class="tablewrap"><table><thead><tr>
@@ -555,7 +555,7 @@ details.rep[open] summary{margin-bottom:12px}
 
 <!-- ============ العملاء المحتملين ============ -->
 <div data-view="leads" class="hidden">
-  <section class="panel">
+  <section class="panel noHelper">
     <h2>عميل محتمل</h2>
     <p class="sub">سجّلي كل من استفسر وما طلب. إذا طلب لاحقاً بنفس الرقم، يتحول تلقائياً.</p>
     <div class="grid">
@@ -772,7 +772,7 @@ const isAdmin = () => ME.role === 'admin';
 const isHelper = () => ME.role === 'helper';
 // أسماء الموظفين الرجال: التذكير بالمذكر (نفس القائمة في supabase/functions/wa-push)
 const MALE = ['راشد'];
-const HELPER_TABS = ['link', 'site'];
+const HELPER_TABS = ['link', 'site', 'orders', 'leads'];   // + سجل الطلبات والعملاء المحتملين اطلاع بس (2026-12-15)
 // الجوال يتحول لإيميل الدخول: 05XXXXXXXX ← 9665XXXXXXXX@wa.dmflower1.com، والإيميل يبقى مثل ما هو
 const loginEmail = v => { const t = String(v||'').trim(); if (t.includes('@')) return t; const p = normPhone(t); return /^05\d{8}$/.test(p) ? `966${p.slice(1)}@wa.dmflower1.com` : t; };
 function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('show'),2200); }
@@ -1115,6 +1115,7 @@ async function boot(){
   document.querySelectorAll('.rtime').forEach(el => el.classList.toggle('hidden', !HAS_RECV));
   $('whoName').textContent = isAdmin() ? `${data.name} · أدمن` : data.name;   // الموظفين (منال وراشد) بالاسم بس
   document.querySelectorAll('.adm').forEach(el => el.classList.toggle('hidden', !isAdmin()));
+  document.querySelectorAll('.noHelper').forEach(el => el.classList.toggle('hidden', isHelper()));   // راشد: اطلاع بس، بدون إضافة ولا إكسل
   if (isHelper()) document.querySelectorAll('#tabs button[data-tab]').forEach(b => b.classList.toggle('hidden', !HELPER_TABS.includes(b.dataset.tab)));
   $('loginView').classList.add('hidden'); $('appView').classList.remove('hidden');
   initDates(); const h = location.hash.slice(1); showTab(loaders[h] && h!=='approvals' ? h : 'link');
@@ -1328,7 +1329,7 @@ async function loadHero(){
   const openL = open||[];
   const unver = (unv||[]).reduce((s,o)=>s+Number(o.amount),0);
   stats('oHero', [
-    [money(reg.reduce((s,o)=>s+Number(o.amount),0)), 'مبيعات اليوم (المحوّل اليوم)', 'green'],
+    ...(isHelper() ? [] : [[money(reg.reduce((s,o)=>s+Number(o.amount),0)), 'مبيعات اليوم (المحوّل اليوم)', 'green']]),
     [reg.length, 'طلب سُجّل اليوم', 'blue'],
     [openL.filter(o => o.delivery_date===t).length, 'لازم يتسلم اليوم', 'rose'],
     [openL.filter(o => o.delivery_date>t).length, 'طلبات قادمة مجدولة', 'violet'],
@@ -1406,7 +1407,8 @@ function renderOrders(){
   const live = list.filter(o => o.status!=='ملغي' && o.approval==='معتمد');
   const pend = live.filter(o => OPEN_ST.includes(o.status));
   const sum = a => a.reduce((s,o)=>s+Number(o.amount),0);
-  stats('oStats', [[live.length,'طلب','blue'],[money(sum(live)),'المبلغ','green'],[pend.length,'لم يُسلّم بعد','amber'],[money(live.length?sum(live)/live.length:0),'متوسط الطلب','violet']]);
+  stats('oStats', isHelper() ? [[live.length,'طلب','blue'],[pend.length,'لم يُسلّم بعد','amber']]
+    : [[live.length,'طلب','blue'],[money(sum(live)),'المبلغ','green'],[pend.length,'لم يُسلّم بعد','amber'],[money(live.length?sum(live)/live.length:0),'متوسط الطلب','violet']]);
   const t = today();
   $('oRows').innerHTML = list.length ? list.map(o => `<tr class="${OPEN_ST.includes(o.status) && o.delivery_date < t ? 'late' : ''}">
     <td><b>${o.code}</b>${rTag(o)}${o.approval!=='معتمد'?` <span class="stp ${o.approval==='مرفوض'?'st-cancel':'st-prep'}" title="${esc(o.reject_reason||'')}">${o.approval}${o.reject_reason?': '+esc(o.reject_reason):''}</span>`:''}${late(o)}${o.order_type!=='عادي'?` <span class="tag violet">${esc(o.order_type)}</span>`:''}</td>
@@ -1416,11 +1418,11 @@ function renderOrders(){
     <td class="num"><b>${money(o.amount)}</b>${Number(o.delivery_fee) ? `<br><span class="muted" style="font-size:.78rem">منها توصيل ${money(o.delivery_fee)}</span>` : ''}</td>
     <td>${payChips(o)}</td>
     <td>${o.fulfillment==='استلام' ? '<span class="muted">من المحل</span>' : esc(o.region==='أخرى' ? (o.region_other||'أخرى') : o.region)}</td>
-    <td><select class="stsel ${ST_CLASS[o.status]||''}" data-status="${o.id}">${Object.keys(ST_CLASS).filter(s=>s===o.status || s!==(o.fulfillment==='استلام'?'تم التوصيل':'تم الاستلام')).map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></td>
+    <td>${isHelper() ? `<span class="stsel ${ST_CLASS[o.status]||''}">${esc(o.status)}</span>` : `<select class="stsel ${ST_CLASS[o.status]||''}" data-status="${o.id}">${Object.keys(ST_CLASS).filter(s=>s===o.status || s!==(o.fulfillment==='استلام'?'تم التوصيل':'تم الاستلام')).map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select>`}</td>
     <td>${SITE.get(+o.id) ? `${esc(SITE.get(+o.id).florist||'—')}<br><small class="muted">${esc(SITE.get(+o.id).rep||'')}</small>` : ''}</td>
     <td>${o.receipt_path ? `<a class="link" data-file="${esc(o.receipt_path)}">الإيصال</a>` : (o.txn_ref ? esc(o.txn_ref) : o.payment==='كاش' ? '<span class="muted">كاش</span>' : '<span class="tag warn">لا يوجد</span>')}${o.payment2 ? '<br>' + (o.receipt_path2 ? `<a class="link" data-file="${esc(o.receipt_path2)}">إيصال ${esc(o.payment2)}</a>` : o.payment2==='كاش' ? '<span class="muted">كاش</span>' : `<span class="tag warn">${esc(o.payment2)}: لا يوجد</span>`) : ''}</td>
     <td>${isAdmin() ? `<label class="vchk"><input type="checkbox" data-verify="${o.id}" ${o.verified?'checked':''}> ${o.verified?'تم':'تحقق'}</label>` : (o.verified?'<span class="tag">تم</span>':'<span class="tag warn">بانتظار</span>')}</td>
-    <td><span class="rowbtns"><button class="btn ghost small" data-edit-order="${o.id}">تعديل</button><button class="btn ghost small" data-del-order="${o.id}">حذف</button></span></td>
+    <td>${isHelper() ? '' : `<span class="rowbtns"><button class="btn ghost small" data-edit-order="${o.id}">تعديل</button><button class="btn ghost small" data-del-order="${o.id}">حذف</button></span>`}</td>
   </tr>`).join('') : `<tr><td colspan="12" class="empty">${{reg:'ما انسجلت طلبات اليوم لين الحين.',today:'ما فيه طلبات للتسليم اليوم.',pending:'كل الطلبات تسلّمت 👌',upcoming:'ما فيه طلبات مجدولة للأيام الجاية.',range:'ما فيه طلبات في هذي الفترة.'}[OVIEW]}</td></tr>`;
 }
 $('oView').onclick = e => {
@@ -1666,7 +1668,7 @@ async function loadLeads(){
   $('leRows').innerHTML = leads.length ? leads.map(l => `<tr>
     <td class="num">${fmtDT(l.created_at)}</td><td class="num">${esc(l.phone)}${phoneTag(l.phone)}</td><td>${esc(l.interest)}</td><td class="desc">${esc(l.note)}</td>
     <td>${l.converted?`<span class="tag">طلب ${l.converted}</span>`:'<span class="tag warn">لم يطلب</span>'}</td>
-    <td><button class="btn ghost small" data-del-lead="${l.id}">حذف</button></td></tr>`).join('')
+    <td>${isHelper() ? '' : `<button class="btn ghost small" data-del-lead="${l.id}">حذف</button>`}</td></tr>`).join('')
     : `<tr><td colspan="6" class="empty">ما فيه عملاء محتملين مسجلين في هذي الفترة.</td></tr>`;
 }
 ['leFrom','leTo'].forEach(id => $(id).onchange = loadLeads);
