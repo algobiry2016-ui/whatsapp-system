@@ -884,7 +884,7 @@ document.querySelectorAll('input[name="npay"]').forEach(r => r.onchange = () => 
 });
 // الدفع المقسّم: الطريقة الثانية ومبلغها، والأولى = الإجمالي ناقص الثاني (ما ينكتب مجموع غلط)
 function nSplitSync(){
-  const p1 = radioVal('npay'), can = HAS_SPLIT && SPLIT_PAY.includes(p1);
+  const p1 = radioVal('npay'), can = HAS_SPLIT && SPLIT_PAY.includes(p1) && !nRiyadh();   // الرياض: تحويل بس من الثلاث، فما فيه تقسيم
   if (!can) $('nSplit').checked = false;
   $('nSplitWrap').classList.toggle('hidden', !can);
   const on = $('nSplit').checked, keep = radioVal('npay2');
@@ -904,6 +904,9 @@ function nFulSync(){
   if (ry) $('nf1').checked = true;
   const pick = radioVal('nful')==='استلام';
   $('nFulWrap').classList.toggle('hidden', ry);
+  // الرياض ما فيها محل يحاسب فيه العميل، والمندوب ما يستلم فلوس: بدون كاش ولا شبكة (قرار رؤوف 2026-12-30)
+  ['np4','np5'].forEach(id => { if (ry) $(id).checked = false; $(id).disabled = ry; document.querySelector(`label[for="${id}"]`).classList.toggle('hidden', ry); });
+  if (ry && !radioVal('npay')) $('nReceiptWrap').classList.add('hidden');
   $('nDistrictWrap').classList.toggle('hidden', !ry);
   $('nFloristWrap').classList.toggle('hidden', ry);
   $('nRegionWrap').classList.toggle('hidden', pick || ry);
@@ -1072,6 +1075,7 @@ $('nSave').onclick = async () => {
   const fee = pick ? 0 : num($('nFee').value);
   if (!pick && (fee === null || fee < 0)) return msg('nMsg','اكتبي مبلغ التوصيل (ولو صفر)');
   if (!payment) return msg('nMsg','اختاري وسيلة الدفع');
+  if (ry && ['كاش','شبكة'].includes(payment)) return msg('nMsg','الرياض: تحويل أو تابي أو تمارا بس');
   const split = HAS_SPLIT && $('nSplit').checked && SPLIT_PAY.includes(payment), payment2 = split ? radioVal('npay2') : null, amount2 = split ? num($('nAmt2').value) : null;
   if (split && !payment2) return msg('nMsg','اختاري الطريقة الثانية للدفع');
   if (split && (amount2 === null || amount2 <= 0 || amount2 >= amount + (fee||0))) return msg('nMsg','مبلغ الطريقة الثانية لازم يكون أقل من الإجمالي');
@@ -1537,6 +1541,7 @@ $('eSave').onclick = async () => {
   const eFee = $('eFee').value.trim() === '' ? null : num($('eFee').value);
   if (HAS_FEE && eFee !== null && (eFee < 0 || eFee > amount)) return msg('eMsg','مبلغ التوصيل لازم يكون أقل من الإجمالي');
   const p2 = HAS_SPLIT ? $('ePay2').value : '', a2 = p2 ? num($('eAmt2').value) : null;
+  if (!pick && $('eReg').value==='أخرى' && $('eRegOther').value.trim()==='الرياض' && [$('ePay').value, p2].some(x => ['كاش','شبكة'].includes(x))) return msg('eMsg','طلبات الرياض بدون كاش ولا شبكة');
   if (p2 && !SPLIT_PAY.includes($('ePay').value)) return msg('eMsg','الدفع المقسّم بين التحويل والشبكة والكاش بس');
   if (p2 && p2 === $('ePay').value) return msg('eMsg','الطريقة الثانية لازم تختلف عن الأولى');
   if (p2 && (a2 === null || a2 <= 0 || a2 >= amount)) return msg('eMsg','مبلغ الطريقة الثانية لازم يكون أقل من الإجمالي');
