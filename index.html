@@ -433,6 +433,7 @@ details.rep[open] summary{margin-bottom:12px}
       <div class="field hidden rangeF"><label for="oFrom">سُجّلت من</label><input type="date" id="oFrom"></div>
       <div class="field hidden rangeF"><label for="oTo">إلى</label><input type="date" id="oTo"></div>
       <div class="field"><label for="oSearch">بحث بالجوال أو الرقم</label><input id="oSearch" placeholder="05… أو WA-"></div>
+      <div class="field"><label for="oBranch">الفرع</label><select id="oBranch"><option value="">الكل</option><option value="khamis">خميس مشيط وأبها</option><option value="riyadh">الرياض</option></select></div>
       <button class="btn ghost" id="oCsv">تنزيل Excel</button>
     </div>
     <div class="stats" id="oStats"></div>
@@ -449,13 +450,21 @@ details.rep[open] summary{margin-bottom:12px}
   <section class="panel">
     <h2>طلب واتس جديد</h2>
     <div class="grid">
+      <!-- الفرع إجباري بدون اختيار مسبق، عشان ما يروح طلب للمدينة الغلط (2026-12-30) -->
+      <div class="field wide"><label>الفرع</label>
+        <div class="chips">
+          <input type="radio" name="nbr" id="nb1" value="khamis"><label for="nb1">خميس مشيط وأبها</label>
+          <input type="radio" name="nbr" id="nb2" value="riyadh"><label for="nb2">الرياض</label>
+        </div>
+        <small class="hint" id="nBrHint"></small>
+      </div>
       <div class="field"><label for="nPhone">جوال العميل</label><input id="nPhone" inputmode="tel" placeholder="05xxxxxxxx"><small class="hint" id="nPhoneHint"></small></div>
       <div class="field"><label for="nRecipient">جوال المستلم <span class="opt">(للتوصيل إلزامي، ولو نفسه اكتبي رقم العميل)</span></label><input id="nRecipient" inputmode="tel" placeholder="05xxxxxxxx"></div>
       <div class="field wide"><label for="nDesc">وصف الطلب</label><input id="nDesc" placeholder="مثال: باقة ورد جوري"></div>
       <div class="field wide"><label for="nAddons">الإضافات <span class="opt">(اختياري)</span></label><input id="nAddons" placeholder="مثال: بالونات، شوكولاتة"></div>
       <div class="field wide"><label for="nCard">العبارة <span class="opt">(اختياري — الصقيها من الواتس)</span></label><textarea id="nCard" rows="2"></textarea></div>
       <div class="field wide hidden" id="nNotesWrap"><label for="nNotes">ملاحظات <span class="opt">(اختياري — تطلع للمنسق والمندوب بالأحمر)</span></label><textarea id="nNotes" rows="2" maxlength="500" placeholder="مثال: اتصلوا على المستلم قبل التوصيل"></textarea></div>
-      <div class="field wide"><label>التسليم</label>
+      <div class="field wide" id="nFulWrap"><label>التسليم</label>
         <div class="chips">
           <input type="radio" name="nful" id="nf1" value="توصيل" checked><label for="nf1">توصيل</label>
           <input type="radio" name="nful" id="nf2" value="استلام"><label for="nf2">استلام من المحل</label>
@@ -466,6 +475,7 @@ details.rep[open] summary{margin-bottom:12px}
         <div class="chips" id="nRegions"></div>
       </div>
       <div class="field hidden" id="nRegionOtherWrap"><label for="nRegionOther">اسم المنطقة الجديدة <span class="opt">(تعتمدها الإدارة)</span></label><input id="nRegionOther" placeholder="مثال: الطريب"></div>
+      <div class="field hidden" id="nDistrictWrap"><label for="nDistrict">الحي في الرياض</label><input id="nDistrict" maxlength="300" placeholder="مثال: حي النرجس"></div>
       <div class="field"><label for="nDate">يوم التسليم</label><input id="nDate" type="date"></div>
       <div class="field"><label for="nSlot">الفترة</label><select id="nSlot"><option value="">اختاري</option><option value="morning">9 – 12 الصبح</option><option value="afternoon">2 – 7 مساءً</option><option value="evening">7 – 11 مساءً</option></select></div>
       <div class="field amount"><label for="nAmount">مبلغ الطلب</label><input id="nAmount" inputmode="decimal" placeholder="0"><small class="hint" id="nTotalHint"></small></div>
@@ -494,7 +504,7 @@ details.rep[open] summary{margin-bottom:12px}
     <div id="nVoices"></div>
     <button class="btn ghost" id="nRec" type="button" style="width:100%;margin-top:8px">🎙️ سجّلي صوت للمنسق</button>
     <small class="hint" id="nRecMsg"></small>
-    <div class="field" style="margin-top:10px"><label for="nFlorist">🌸 المنسق</label><select id="nFlorist"><option value="">— اختاري المنسق —</option></select></div>
+    <div class="field" id="nFloristWrap" style="margin-top:10px"><label for="nFlorist">🌸 المنسق</label><select id="nFlorist"><option value="">— اختاري المنسق —</option></select></div>
 
     <div class="actions"><button class="btn" id="nSave">حفظ وإرسال للمنسق</button><span class="msg" id="nMsg"></span></div>
     <div class="nRetry hidden" id="nRetry"><span id="nRetryText"></span> <button class="btn small" id="nRetryBtn">إعادة الإرسال</button></div>
@@ -887,12 +897,23 @@ function nSplitSync(){
   $('nSplitHint').textContent = !on || !total || !a2 ? '' : a2 >= total ? 'لازم يكون أقل من الإجمالي' : `${p1} ${money(total-a2)} + ${p2||'…'} ${money(a2)} = ${money(total)}`;
 }
 $('nSplit').onchange = nSplitSync; $('nPay2').onchange = nSplitSync; $('nAmt2').addEventListener('input', nSplitSync);
+// الرياض: توصيل بس (ما فيه محل يستلمون منه)، والحي بدل المنطقة، وبدون منسق لأن راشد يسنده
+const nRiyadh = () => radioVal('nbr')==='riyadh';
 function nFulSync(){
+  const ry = nRiyadh();
+  if (ry) $('nf1').checked = true;
   const pick = radioVal('nful')==='استلام';
-  $('nRegionWrap').classList.toggle('hidden', pick);
-  $('nRegionOtherWrap').classList.toggle('hidden', pick || radioVal('nreg')!=='__new');
+  $('nFulWrap').classList.toggle('hidden', ry);
+  $('nDistrictWrap').classList.toggle('hidden', !ry);
+  $('nFloristWrap').classList.toggle('hidden', ry);
+  $('nRegionWrap').classList.toggle('hidden', pick || ry);
+  $('nRegionOtherWrap').classList.toggle('hidden', pick || ry || radioVal('nreg')!=='__new');
+  $('nBrHint').textContent = ry ? 'يوصل راشد وأحمد على طول، وراشد يسنده للمنسق' : '';
+  $('nSave').textContent = ry ? 'حفظ وإرسال لفرع الرياض' : 'حفظ وإرسال للمنسق';
   nFeeSync();
 }
+// تغيير الفرع يفضّي مبلغ التوصيل، لأن أسعار المناطق لخميس مشيط بس
+document.querySelectorAll('input[name="nbr"]').forEach(r => r.onchange = () => { document.querySelectorAll('input[name="nreg"]').forEach(x => x.checked = false); $('nFee').value = ''; nFulSync(); });
 document.querySelectorAll('input[name="nful"]').forEach(r => r.onchange = nFulSync);
 // هنا مبلغ الطلب ومبلغ التوصيل في خانتين من الحين (amount يبقى الإجمالي المدفوع)
 function nFeeSync(){
@@ -968,7 +989,7 @@ function nRenderSent(orders, florists){
     const opts = sel => florists.map(f => `<option value="${f.id}" ${f.id===sel?'selected':''}>${esc(f.full_name)}</option>`).join('');
     // Same customer, same day, twice (not canceled): maybe entered twice by mistake.
     const twice = k => orders.filter(x => x.status !== 'canceled' && x.phone && `${x.phone}|${x.date}` === k).length > 1;
-    $('nRows').innerHTML = orders.length ? orders.map(o => `<tr${o.status!=='canceled' && twice(`${o.phone}|${o.date}`) ? ' class="late"' : ''}>
+    const row = o => `<tr${o.status!=='canceled' && twice(`${o.phone}|${o.date}`) ? ' class="late"' : ''}>
       <td><b>${esc(o.code)}</b></td>
       <td dir="ltr" style="white-space:nowrap">${esc(o.phone||'—')}${o.status!=='canceled' && twice(`${o.phone}|${o.date}`) ? '<br><span class="ost ost-cancel">⚠️ مكرر؟</span>' : ''}</td>
       <td class="num">${N_AMT.get(+o.wa_id) ? `<b>${money(N_AMT.get(+o.wa_id).amount)}</b><br>${payChips(N_AMT.get(+o.wa_id))}` : '—'}</td>
@@ -976,7 +997,11 @@ function nRenderSent(orders, florists){
       <td>${esc(o.area||'—')}</td>
       <td><span class="ost ost-${OST[o.status]||'new'}">${esc(o.status_ar)}</span></td>
       <td>${o.can_assign ? `<select data-assign="${o.wa_id}" data-was="${o.florist_id||''}"><option value="">${o.florist ? '' : '— اختاري —'}</option>${opts(o.florist_id)}</select>` : esc(o.florist||'—')}</td>
-      <td>${esc(o.rep||'—')}</td></tr>`).join('') : '<tr><td colspan="8" class="empty">ما فيه طلبات مرسلة</td></tr>';
+      <td>${esc(o.rep||'—')}</td></tr>`;
+    // كل فرع لحاله (الرياض يسندها راشد من برنامج الطلبات، فما فيها اختيار منسق هنا)
+    const ry = orders.filter(o => o.branch==='riyadh'), kh = orders.filter(o => o.branch!=='riyadh');
+    const part = (t, l) => l.length ? `<tr><td colspan="8" style="background:#F0F0EE"><b>${t} (${l.length})</b></td></tr>` + l.map(row).join('') : '';
+    $('nRows').innerHTML = !orders.length ? '<tr><td colspan="8" class="empty">ما فيه طلبات مرسلة</td></tr>' : ry.length ? part('خميس مشيط وأبها', kh) + part('الرياض', ry) : kh.map(row).join('');
 }
 // الحالة تتحدث لحالها كل 20 ثانية وأول ما ترجع للصفحة، بدون ما تحدّث (طلب رؤوف). القائمة بس، والفورم ما يتلمس،
 // ولا تتحدث وهي تختار منسق من القائمة.
@@ -1016,23 +1041,25 @@ async function nSend(p){
 }
 function nPendingShow(){
   $('nRetry').classList.toggle('hidden', !N_PENDING);
-  if (N_PENDING) $('nRetryText').textContent = `الطلب ${N_PENDING.code} انحفظ هنا بس ما وصل للمنسق (${N_PENDING.err}).`;
+  if (N_PENDING) $('nRetryText').textContent = `الطلب ${N_PENDING.code} انحفظ هنا بس ما وصل ${N_PENDING.to} (${N_PENDING.err}).`;
 }
 $('nRetryBtn').onclick = async () => {
   if (!N_PENDING) return;
   $('nRetryBtn').disabled = true;
-  try{ await nSend(N_PENDING); toast(`وصل ${N_PENDING.code} للمنسق`); N_PENDING = null; loadLink(); }
+  try{ await nSend(N_PENDING); toast(`وصل ${N_PENDING.code} ${N_PENDING.to}`); N_PENDING = null; loadLink(); }
   catch(e){ N_PENDING.err = e.message; }
   $('nRetryBtn').disabled = false; nPendingShow();
 };
 
 $('nSave').onclick = async () => {
-  if (N_PENDING) return msg('nMsg', 'فيه طلب ما وصل للمنسق، اضغطي "إعادة الإرسال" أول');
+  if (N_PENDING) return msg('nMsg', 'فيه طلب محفوظ ما انرسل، اضغطي "إعادة الإرسال" أول');
   if (N_REC) return msg('nMsg', 'وقّفي التسجيل أول');
+  const branch = radioVal('nbr'), ry = branch==='riyadh', district = $('nDistrict').value.trim();
+  if (!branch) return msg('nMsg', 'اختاري الفرع: خميس مشيط أو الرياض');
   const phone = normPhone($('nPhone').value), recipient = normPhone($('nRecipient').value);
   const amount = num($('nAmount').value), desc = $('nDesc').value.trim();
   const ful = radioVal('nful')||'توصيل', pick = ful==='استلام';
-  const payment = radioVal('npay'), area = pick ? '' : (radioVal('nreg') === '__new' ? $('nRegionOther').value.trim() : radioVal('nreg'));
+  const payment = radioVal('npay'), area = pick ? '' : ry ? 'الرياض' : (radioVal('nreg') === '__new' ? $('nRegionOther').value.trim() : radioVal('nreg'));
   // هنا المنطقة: أبها أو خميس مشيط، وغيرها "أخرى" باسمها (مثل التبويب القديم)
   const region = pick ? PICKUP_REGION : (area === 'أبها' || area === 'خميس مشيط' ? area : (area ? 'أخرى' : ''));
   const delivery_date = $('nDate').value, slot = $('nSlot').value;
@@ -1048,12 +1075,13 @@ $('nSave').onclick = async () => {
   const split = HAS_SPLIT && $('nSplit').checked && SPLIT_PAY.includes(payment), payment2 = split ? radioVal('npay2') : null, amount2 = split ? num($('nAmt2').value) : null;
   if (split && !payment2) return msg('nMsg','اختاري الطريقة الثانية للدفع');
   if (split && (amount2 === null || amount2 <= 0 || amount2 >= amount + (fee||0))) return msg('nMsg','مبلغ الطريقة الثانية لازم يكون أقل من الإجمالي');
-  if (!pick && !radioVal('nreg')) return msg('nMsg','اختاري المنطقة');
+  if (ry && !district) return msg('nMsg','اكتبي الحي في الرياض');
+  if (!pick && !ry && !radioVal('nreg')) return msg('nMsg','اختاري المنطقة');
   if (!pick && !area) return msg('nMsg','اكتبي اسم المنطقة الجديدة');
   if (!delivery_date || delivery_date < today()) return msg('nMsg','اختاري تاريخ التسليم (اليوم أو بعده)');
   if (!slot) return msg('nMsg','اختاري الفترة');
-  // يوسف ما يشوف طلبات الواتس، فالطلب لازم يروح لمنسق من هنا
-  if (!$('nFlorist').value) return msg('nMsg','اختاري المنسق');
+  // خميس مشيط: يوسف يشوف طلبات الواتس بس ما يسندها، فلازم يروح لمنسق من هنا. الرياض يسندها راشد
+  if (!ry && !$('nFlorist').value) return msg('nMsg','اختاري المنسق');
   const paid_date = $('nPaid').value;
   if (!paid_date || paid_date > today()) return msg('nMsg','تاريخ التحويل غير صحيح');
   $('nSave').disabled = true;
@@ -1074,18 +1102,18 @@ $('nSave').onclick = async () => {
     const { data, error } = await sb.from('wa_orders').insert(row).select('id,code,approval').single();
     if (error) throw error;
     // 2) للمنسقين
-    const p = { waId:data.id, code:data.code, photos: await Promise.all(N_PHOTOS.map(nShrink)), voices:[...N_VOICES],
+    const p = { waId:data.id, code:data.code, to: ry ? 'لفرع الرياض' : 'للمنسق', photos: await Promise.all(N_PHOTOS.map(nShrink)), voices:[...N_VOICES],
       body:{ delivery_slot:slot, recipient_phone: recipient || null, card_message: $('nCard').value.trim() || null,
-        florist_id: $('nFlorist').value || null,
+        branch, address: ry ? district : null, florist_id: ry ? null : ($('nFlorist').value || null),
         description: desc, addons: addons || null, notes: notes || null } };
     try{ await nSend(p); }
     catch(e){ p.err = e.message; N_PENDING = p; }
-    const note = N_PENDING ? `انحفظ ${data.code} هنا، بس ما وصل للمنسق — اضغطي إعادة الإرسال` : `تم ${data.code} ووصل للمنسق${data.approval==='بانتظار الاعتماد' ? ' (التحويل بانتظار اعتماد الأدمن)' : ''}`;
+    const note = N_PENDING ? `انحفظ ${data.code} هنا، بس ما وصل ${p.to} — اضغطي إعادة الإرسال` : `تم ${data.code} ووصل ${p.to}${data.approval==='بانتظار الاعتماد' ? ' (التحويل بانتظار اعتماد الأدمن)' : ''}`;
     toast(note); msg('nMsg', note, !N_PENDING); nPendingShow();
     // فورم فاضي للطلب الجاي
-    ['nPhone','nRecipient','nAmount','nFee','nDesc','nAddons','nCard','nNotes','nRegionOther','nTxn','nReceipt','nAmt2','nReceipt2'].forEach(id => $(id).value='');
+    ['nPhone','nRecipient','nAmount','nFee','nDesc','nAddons','nCard','nNotes','nRegionOther','nDistrict','nTxn','nReceipt','nAmt2','nReceipt2'].forEach(id => $(id).value='');
     $('nSplit').checked = false;
-    document.querySelectorAll('input[name="npay"],input[name="nreg"]').forEach(r => r.checked=false);
+    document.querySelectorAll('input[name="npay"],input[name="nreg"],input[name="nbr"]').forEach(r => r.checked=false);
     $('nf1').checked = true; $('nSlot').value = ''; $('nFlorist').value=''; $('nPhoneHint').textContent=''; N_KNOWN = null;
     $('nDate').value = today(); $('nPaid').value = today(); $('nPaidHint').textContent='';
     ['nReceiptWrap','nTxnWrap'].forEach(id => $(id).classList.add('hidden'));
@@ -1400,10 +1428,14 @@ $('bpList').onclick = async e => {
   await loadOrders();
   openEdit(li.dataset.id);
 };
+// طلب فرع الرياض ينحفظ هنا منطقته "أخرى" باسم "الرياض" (بدون تعديل على القاعدة)
+const isRiyadh = o => o.region==='أخرى' && o.region_other==='الرياض';
+const inBranch = o => { const br = $('oBranch').value; return !br || (br==='riyadh') === isRiyadh(o); };
+$('oBranch').onchange = renderOrders;
 function renderOrders(){
   const q = arDigits($('oSearch').value.trim()).toUpperCase();
   const qp = normPhone(q);
-  const list = ORDERS.filter(o => !q || o.code.includes(q) || (qp && o.phone.includes(qp)));
+  const list = ORDERS.filter(inBranch).filter(o => !q || o.code.includes(q) || (qp && o.phone.includes(qp)));
   const live = list.filter(o => o.status!=='ملغي' && o.approval==='معتمد');
   const pend = live.filter(o => OPEN_ST.includes(o.status));
   const sum = a => a.reduce((s,o)=>s+Number(o.amount),0);
@@ -1458,7 +1490,7 @@ $('oRows').addEventListener('click', async e => {
     toast(note); loadOrders(); siteRefresh();
   }
 });
-$('oCsv').onclick = () => exportCSV(ORDERS, `طلبات-الواتس-${today()}.xlsx`);
+$('oCsv').onclick = () => exportCSV(ORDERS.filter(inBranch), `طلبات-الواتس-${today()}.xlsx`);
 
 
 /* ================== تعديل الطلب (الأدمن) ================== */
@@ -2086,6 +2118,7 @@ function sumCards(list){
     <div class="stat c-sage"><b>${money(list.length?s(list)/list.length:0)}</b><span>متوسط الطلب</span></div>
     ${PAYS.map((p,i)=>`<div class="stat ${['c-ink','c-sage','c-gold','c-clay','c-slate'][i]}"><b>${money(list.reduce((t,o)=>t+payAmt(o,p),0))}</b><span>${p} (${list.filter(o=>hasPay(o,p)).length})</span></div>`).join('')}
     ${['أبها','خميس مشيط'].map(g=>`<div class="stat c-slate"><b>${list.filter(o=>o.region===g && o.fulfillment!=='استلام').length}</b><span>توصيل ${g}</span></div>`).join('')}
+    ${list.some(isRiyadh) ? `<div class="stat c-slate"><b>${list.filter(isRiyadh).length}</b><span>الرياض (${money(s(list.filter(isRiyadh)))})</span></div>` : ''}
     <div class="stat c-clay"><b>${list.filter(o=>o.fulfillment==='استلام').length}</b><span>استلام من المحل</span></div>
     ${isAdmin()?`<div class="stat ${list.some(o=>!o.verified)?'c-alert':'c-sage'}"><b>${list.filter(o=>!o.verified).length}</b><span>بانتظار التحقق (${money(s(list.filter(o=>!o.verified)))})</span></div>`:''}
   </div>`;
